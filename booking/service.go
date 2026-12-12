@@ -2,7 +2,8 @@ package booking
 
 import (
 	"context"
-	"errors"
+	"log/slog"
+	"strings"
 	"time"
 )
 
@@ -40,17 +41,37 @@ func NewService(repository Repository, notifier NotificationService, now func() 
 }
 
 func (s *Service) CreateBooking(ctx context.Context, input CreateInput) (Booking, error) {
-	return Booking{}, errors.New("not implemented")
+	if err := ctx.Err(); err != nil {
+		return Booking{}, err
+	}
+	if strings.TrimSpace(input.RoomID) == "" || strings.TrimSpace(input.UserID) == "" {
+		return Booking{}, ErrInvalidInput
+	}
+	if err := ValidateInterval(input.StartAt, input.EndAt); err != nil {
+		return Booking{}, err
+	}
+	b, err := s.repository.Create(ctx, input)
+	if err != nil {
+		return Booking{}, err
+	}
+	notification := Notification{UserID: b.UserID, BookingID: b.ID, RoomID: b.RoomID, StartAt: b.StartAt, EndAt: b.EndAt}
+	if err := s.notifier.SendBookingCreated(ctx, notification); err != nil {
+		slog.WarnContext(ctx, "booking saved, notification failed", "booking_id", b.ID, "error", err)
+	}
+	return b, nil
 }
 
 func (s *Service) GetBooking(ctx context.Context, id string) (Booking, error) {
-	return Booking{}, errors.New("not implemented")
+	return s.repository.Get(ctx, id)
 }
 
 func (s *Service) ListBookings(ctx context.Context, roomID string) ([]Booking, error) {
-	return nil, errors.New("not implemented")
+	return s.repository.List(ctx, roomID)
 }
 
 func (s *Service) CancelBooking(ctx context.Context, id, userID string) (Booking, error) {
-	return Booking{}, errors.New("not implemented")
+	if strings.TrimSpace(userID) == "" {
+		return Booking{}, ErrInvalidInput
+	}
+	return s.repository.Cancel(ctx, id, userID, s.now())
 }

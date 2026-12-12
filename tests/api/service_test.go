@@ -24,7 +24,7 @@ func TestAPICreateBooking(t *testing.T) {
 	notifier := testutil.NotifyFunc(func(_ context.Context, n booking.Notification) error {
 		events = append(events, "notify")
 		want := booking.Notification{UserID: "user1", BookingID: "booking-1", RoomID: "room1", StartAt: testutil.At(10, 0), EndAt: testutil.At(11, 0)}
-		if n != want {
+		if n.UserID != want.UserID || n.BookingID != want.BookingID || n.RoomID != want.RoomID || !n.StartAt.Equal(want.StartAt) || !n.EndAt.Equal(want.EndAt) {
 			t.Fatalf("notification = %+v, want %+v", n, want)
 		}
 		return nil
