@@ -79,8 +79,15 @@ func (r *FileRepository) Create(ctx context.Context, input CreateInput) (Booking
 	}
 	next := r.data
 	next.Bookings = maps.Clone(r.data.Bookings)
-	next.NextID++
-	b := Booking{ID: "booking-" + strconv.FormatUint(next.NextID, 10), RoomID: input.RoomID, UserID: input.UserID, StartAt: input.StartAt, EndAt: input.EndAt, Status: Active}
+	var id string
+	for {
+		next.NextID++
+		id = "booking-" + strconv.FormatUint(next.NextID, 10)
+		if _, exists := next.Bookings[id]; !exists {
+			break
+		}
+	}
+	b := Booking{ID: id, RoomID: input.RoomID, UserID: input.UserID, StartAt: input.StartAt, EndAt: input.EndAt, Status: Active}
 	next.Bookings[b.ID] = b
 	if err := r.write(next); err != nil {
 		return Booking{}, err
