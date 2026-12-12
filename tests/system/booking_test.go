@@ -2,6 +2,7 @@ package system_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -328,5 +329,36 @@ func TestSystemCancelledContextDoesNotModifyStorage(t *testing.T) {
 	got, err := repo.Get(context.Background(), b.ID)
 	if err != nil || got.Status != booking.Active {
 		t.Fatalf("stored=%+v, %v", got, err)
+	}
+}
+
+func TestSystemRestoredCounterDoesNotOverwriteBooking(t *testing.T) {
+	svc, n, path := system(t)
+	old := create(t, svc, testutil.Input())
+	contents, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var snapshot map[string]json.RawMessage
+	if err := json.Unmarshal(contents, &snapshot); err != nil {
+		t.Fatal(err)
+	}
+	delete(snapshot, "next_id")
+	contents, err = json.Marshal(snapshot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, contents, 0600); err != nil {
+		t.Fatal(err)
+	}
+	reopened := booking.NewService(open(t, path), n, nil)
+	input := testutil.Input()
+	input.UserID = "user2"
+	input.StartAt, input.EndAt = testutil.At(12, 0), testutil.At(13, 0)
+	newBooking := create(t, reopened, input)
+	stored, err := reopened.GetBooking(context.Background(), old.ID)
+	list, listErr := reopened.ListBookings(context.Background(), "room1")
+	if err != nil || listErr != nil || newBooking.ID == old.ID || stored.UserID != "user1" || len(list) != 2 {
+		t.Fatalf("old=%+v new=%+v list=%+v errors=%v/%v", stored, newBooking, list, err, listErr)
 	}
 }
